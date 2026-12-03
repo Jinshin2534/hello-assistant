@@ -4,7 +4,7 @@
 
 - 耳: Mac のマイク → silero-vad で発話を切り出し → Whisper large-v3-turbo（mlx、Mac 内で処理）
 - 頭: ログイン済みの Claude Code（`claude -p`、API キー不要）。会話はつながっていて、必要なら Web 検索もする
-- 声: Hugging Face の Qwen3-TTS（mlx-audio、Mac 内で合成）が `assets/voice_ref.wav` の声をまねて読む。手本は Qwen3-TTS VoiceDesign で「落ち着いた20代の女性」として作った声。文ができた順に読むので、返事の頭が早く出る（1文 約2秒）
+- 声: Hugging Face の Qwen3-TTS（0.6B CustomVoice、mlx-audio で Mac 内で合成）の用意された声 serena。文ができた順に読むので、返事の頭が早く出る（短い文で約1.5秒）
 - 記憶: 「覚えといて」と言ったことは `data/memory.md` に残り、次から前提にする（手で書き換えてもよい）
 
 ## 使い方
@@ -28,8 +28,9 @@
 |---|---|---|
 | `ASSISTANT_MIC` | `mac` | `mac` = MacBook のマイク / `headphones` = ヘッドホンのマイク / 機器名の一部 |
 | `ASSISTANT_MODEL` | `haiku` | `sonnet` にすると賢くなるが少し遅い |
-| `ASSISTANT_SPEED` | `1.25` | 話す速さ（大きいほど速い。高さは変えずに縮める） |
+| `ASSISTANT_SPEED` | `1.0`（sbv2 は `1.25`） | 話す速さ（大きいほど速い。qwen は高さを変えずに伸び縮みさせる） |
 | `ASSISTANT_TTS` | `qwen` | `sbv2` にすると前の Style-Bert-VITS2 の声 |
+| `ASSISTANT_QWEN_VOICE` | `serena` | Qwen3 の用意された声（`vivian` `ono_anna` など）。空にすると下の手本の声をまねる |
 | `ASSISTANT_QWEN_REF` / `ASSISTANT_QWEN_REF_TEXT` | `assets/voice_ref.wav` | まねる声の手本と、その中で言っている文。数秒の wav なら何でもよい |
 | `ASSISTANT_STYLE` | `Neutral` | sbv2 のとき: `Happy` `Sad` `Angry` など |
 | `ASSISTANT_VOICE_DIR` / `ASSISTANT_VOICE_FILE` | `jvnv-F1-jp` | sbv2 のとき: `jvnv-F2-jp` など別の声。`ASSISTANT_VOICE_REPO` で別の Style-Bert-VITS2 モデルも使える |

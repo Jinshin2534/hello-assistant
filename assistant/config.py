@@ -12,9 +12,11 @@ MODEL = os.environ.get("ASSISTANT_MODEL", "haiku")
 MIC = os.environ.get("ASSISTANT_MIC", "mac")
 WHISPER = os.environ.get("ASSISTANT_WHISPER", "mlx-community/whisper-large-v3-turbo")
 
-# 声: qwen = Qwen3-TTS で手本の声をまねる（既定）/ sbv2 = Style-Bert-VITS2
+# 声: qwen = Qwen3-TTS（既定）/ sbv2 = Style-Bert-VITS2
 TTS = os.environ.get("ASSISTANT_TTS", "qwen")
-QWEN_MODEL = os.environ.get("ASSISTANT_QWEN_MODEL", "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit")
+# 用意された声の名前（serena など）。空にすると QWEN_REF の声をまねる
+QWEN_VOICE = os.environ.get("ASSISTANT_QWEN_VOICE", "serena")
+QWEN_MODEL = os.environ.get("ASSISTANT_QWEN_MODEL", "")  # 空なら声の種類に合うモデル
 QWEN_REF = Path(os.environ.get("ASSISTANT_QWEN_REF", ROOT / "assets" / "voice_ref.wav"))
 QWEN_REF_TEXT = os.environ.get("ASSISTANT_QWEN_REF_TEXT", "うん、わかった。明日は晴れだよ。")
 
@@ -24,7 +26,8 @@ VOICE_DIR = os.environ.get("ASSISTANT_VOICE_DIR", "jvnv-F1-jp")
 VOICE_FILE = os.environ.get("ASSISTANT_VOICE_FILE", "jvnv-F1-jp_e160_s14000.safetensors")
 VOICE_STYLE = os.environ.get("ASSISTANT_STYLE", "Neutral")
 VOICE_STYLE_WEIGHT = float(os.environ.get("ASSISTANT_STYLE_WEIGHT", "1.0"))
-VOICE_SPEED = float(os.environ.get("ASSISTANT_SPEED", "1.25"))  # 大きいほど速い
+# 大きいほど速い。qwen はそのままの速さが自然、sbv2 は 1.25 が聞きやすい
+VOICE_SPEED = float(os.environ.get("ASSISTANT_SPEED", "1.0" if TTS == "qwen" else "1.25"))
 BERT = "ku-nlp/deberta-v2-large-japanese-char-wwm"
 
 FOLLOW_SEC = float(os.environ.get("ASSISTANT_FOLLOW", "10"))  # 返事のあと、呼びかけなしで続けて話せる秒数

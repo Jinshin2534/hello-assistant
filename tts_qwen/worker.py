@@ -1,4 +1,7 @@
-"""声の別プロセス: Qwen3-TTS（Base）で手本の声をまねて読む。
+"""声の別プロセス: Qwen3-TTS で読む。
+
+ASSISTANT_QWEN_VOICE があれば CustomVoice の用意された声（serena など）、
+なければ Base で手本の声（ASSISTANT_QWEN_REF）をまねる。
 
 標準入力に 1 行 1 つの JSON {"text": "..."} を受け、
 標準出力に {"sr": 24000, "n": サンプル数} の 1 行と float32 のバイト列を返す。
@@ -36,9 +39,9 @@ def stretch(a: np.ndarray, sr: int, speed: float) -> np.ndarray:
 
 
 def main():
-    repo = os.environ.get("ASSISTANT_QWEN_MODEL", "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit")
-    ref_path = os.environ["ASSISTANT_QWEN_REF"]
-    ref_text = os.environ["ASSISTANT_QWEN_REF_TEXT"]
+    voice = os.environ.get("ASSISTANT_QWEN_VOICE", "")
+    default = "CustomVoice" if voice else "Base"
+    repo = os.environ.get("ASSISTANT_QWEN_MODEL") or f"mlx-community/Qwen3-TTS-12Hz-0.6B-{default}-8bit"
     ref_speed = float(os.environ.get("ASSISTANT_QWEN_REF_SPEED", "1.0"))  # 手本を何倍速にするか
     post_speed = float(os.environ.get("ASSISTANT_QWEN_POST_SPEED", "1.0"))  # できあがりを何倍速にするか
 
@@ -47,16 +50,19 @@ def main():
 
     model = load_model(repo)
     sr = model.sample_rate
-    ref, ref_sr = sf.read(ref_path, dtype="float32")
-    if ref.ndim > 1:
-        ref = ref.mean(axis=1)
-    if ref_sr != sr:
-        x = np.linspace(0, len(ref) - 1, int(len(ref) * sr / ref_sr))
-        ref = np.interp(x, np.arange(len(ref)), ref).astype(np.float32)
-    ref = mx.array(stretch(ref, sr, ref_speed))
+    if voice:
+        how = dict(voice=voice)
+    else:
+        ref, ref_sr = sf.read(os.environ["ASSISTANT_QWEN_REF"], dtype="float32")
+        if ref.ndim > 1:
+            ref = ref.mean(axis=1)
+        if ref_sr != sr:
+            x = np.linspace(0, len(ref) - 1, int(len(ref) * sr / ref_sr))
+            ref = np.interp(x, np.arange(len(ref)), ref).astype(np.float32)
+        how = dict(ref_audio=mx.array(stretch(ref, sr, ref_speed)), ref_text=os.environ["ASSISTANT_QWEN_REF_TEXT"])
 
     def synth(text):
-        parts = list(model.generate(text=text, ref_audio=ref, ref_text=ref_text, lang_code="japanese"))
+        parts = list(model.generate(text=text, lang_code="japanese", **how))
         a = np.concatenate([np.array(p.audio, dtype=np.float32).reshape(-1) for p in parts])
         return stretch(a, sr, post_speed)
 

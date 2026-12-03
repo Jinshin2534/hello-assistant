@@ -1,7 +1,7 @@
 """声: 文を音にし、途中で止められるように少しずつ流す。
 
 声は 2 種類から選ぶ（ASSISTANT_TTS）。
-- qwen: Qwen3-TTS が assets/voice_ref.wav の声をまねて読む。mlx-audio は
+- qwen: Qwen3-TTS の用意された声（既定 serena）か、assets/voice_ref.wav の声まね。mlx-audio は
   Python 3.12 が要るので、tts_qwen/ の別環境で動かしてパイプでやりとりする。
 - sbv2: Style-Bert-VITS2（この環境の中で動く）。
 """
@@ -54,6 +54,7 @@ class QwenVoice:
         env = dict(
             os.environ,
             ASSISTANT_QWEN_MODEL=config.QWEN_MODEL,
+            ASSISTANT_QWEN_VOICE=config.QWEN_VOICE,
             ASSISTANT_QWEN_REF=str(config.QWEN_REF),
             ASSISTANT_QWEN_REF_TEXT=config.QWEN_REF_TEXT,
             ASSISTANT_QWEN_POST_SPEED=str(config.VOICE_SPEED),
