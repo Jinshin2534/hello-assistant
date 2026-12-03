@@ -1,5 +1,14 @@
-"""声: Style-Bert-VITS2 で文を音にし、途中で止められるように少しずつ流す。"""
+"""声: 文を音にし、途中で止められるように少しずつ流す。
+
+声は 2 種類から選ぶ（ASSISTANT_TTS）。
+- qwen: Qwen3-TTS が assets/voice_ref.wav の声をまねて読む。mlx-audio は
+  Python 3.12 が要るので、tts_qwen/ の別環境で動かしてパイプでやりとりする。
+- sbv2: Style-Bert-VITS2（この環境の中で動く）。
+"""
+import json
+import os
 import queue
+import subprocess
 import threading
 import time
 
@@ -9,7 +18,7 @@ import sounddevice as sd
 from . import config
 
 
-class Voice:
+class SBV2Voice:
     def __init__(self):
         from huggingface_hub import hf_hub_download
         from style_bert_vits2.constants import Languages
@@ -40,10 +49,46 @@ class Voice:
         return sr, a
 
 
+class QwenVoice:
+    def __init__(self):
+        env = dict(
+            os.environ,
+            ASSISTANT_QWEN_MODEL=config.QWEN_MODEL,
+            ASSISTANT_QWEN_REF=str(config.QWEN_REF),
+            ASSISTANT_QWEN_REF_TEXT=config.QWEN_REF_TEXT,
+            ASSISTANT_QWEN_POST_SPEED=str(config.VOICE_SPEED),
+        )
+        tts = config.ROOT / "tts_qwen"
+        self.proc = subprocess.Popen(
+            ["uv", "run", "--quiet", "--project", str(tts), "python", "-W", "ignore", str(tts / "worker.py")],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+        )
+        self.lock = threading.Lock()  # 1 文ずつ順に
+        if b"ready" not in self.proc.stdout.readline():
+            raise RuntimeError("声の準備に失敗しました（tts_qwen を uv sync してあるか確かめてください）")
+
+    def synth(self, text: str):
+        with self.lock:
+            self.proc.stdin.write((json.dumps({"text": text}, ensure_ascii=False) + "\n").encode())
+            self.proc.stdin.flush()
+            line = self.proc.stdout.readline()
+            if not line:
+                raise RuntimeError("声のプロセスが止まりました")
+            h = json.loads(line)
+            if "error" in h:
+                raise RuntimeError(h["error"])
+            a = np.frombuffer(self.proc.stdout.read(h["n"] * 4), dtype=np.float32).copy()
+        return h["sr"], a
+
+
+def Voice():
+    return QwenVoice() if config.TTS == "qwen" else SBV2Voice()
+
+
 class Player:
     """文をためて、作りながら順に鳴らす。stop() でいつでも止まる。"""
 
-    def __init__(self, voice: Voice, on_line=None):
+    def __init__(self, voice, on_line=None):
         self.voice = voice
         self.texts: queue.Queue = queue.Queue()
         self.audio: queue.Queue = queue.Queue()

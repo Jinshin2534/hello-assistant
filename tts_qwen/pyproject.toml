@@ -1,0 +1,10 @@
+[project]
+name = "hello-assistant-tts-qwen"
+version = "0.1.0"
+description = "ハローアシスタントの声（Qwen3-TTS を mlx-audio で動かす別プロセス）"
+requires-python = ">=3.12"
+dependencies = [
+    "mlx-audio>=0.6.9",
+    "soundfile>=0.13",
+    "audiotsm>=0.1.2",
+]
