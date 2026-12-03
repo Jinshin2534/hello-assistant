@@ -100,3 +100,58 @@ def is_stop(text: str) -> bool:
 def is_bye(text: str) -> bool:
     t = normalize(text)
     return len(t) <= 12 and any(normalize(w) in t for w in _BYE_WORDS)
+
+
+# ---- 詳しい調べもの・ファイルの変更 ----
+
+_RESEARCH = re.compile(r"(詳しく|くわしく|じっくり|徹底的に|がっつり)(調べ|しらべ|リサーチ)|リサーチ|調べてまとめ|しらべてまとめ")
+
+
+def is_research(text: str) -> bool:
+    """「詳しく調べて」のような、時間をかけた調べものの頼み。"""
+    return bool(_RESEARCH.search(text))
+
+
+_CONFIRM = re.compile(r"【確認[:：]\s*(.+?)】", re.S)
+_REPORT = re.compile(r"【レポート】(.*?)(?:【/レポート】|$)", re.S)
+
+
+def extract_confirm(text: str):
+    """ファイルを変える前の【確認: 何をどう変えるか】を取り出す。なければ None。"""
+    m = _CONFIRM.search(text)
+    return m.group(1).strip() if m else None
+
+
+def extract_report(text: str):
+    """【レポート】から後ろ（詳しいまとめ）を取り出す。なければ None。"""
+    m = _REPORT.search(text)
+    if not m:
+        return None
+    body = _MEMO.sub("", m.group(1)).strip()
+    return body or None
+
+
+def speakable(text: str) -> str:
+    """読み上げる部分: 最初の【（メモ・確認・レポート）より前だけ。"""
+    i = text.find("【")
+    return text if i < 0 else text[:i]
+
+
+_YES = ["うん", "いいよ", "いい", "はい", "おねがい", "お願い", "やって", "オッケー", "OK", "おけ", "どうぞ", "大丈夫", "だいじょうぶ", "よろしく", "そうして", "進めて", "すすめて"]
+_NO = ["だめ", "ダメ", "いや", "やめ", "まって", "待って", "ちがう", "違う", "いらない", "キャンセル", "やらない", "なし", "ううん"]
+
+
+def is_no(text: str) -> bool:
+    t = normalize(text)
+    return len(t) <= 14 and any(normalize(w) in t for w in _NO)
+
+
+def is_yes(text: str) -> bool:
+    t = normalize(text)
+    return len(t) <= 14 and not is_no(text) and any(normalize(w) in t for w in _YES)
+
+
+def report_name(question: str, now) -> str:
+    """レポートのファイル名: 日時＋頼んだ言葉の頭。"""
+    slug = re.sub(r"[\\/:*?\"<>|\s、。,.!?！？「」]+", "-", question).strip("-")[:24] or "research"
+    return f"{now:%Y-%m-%d-%H%M}-{slug}.md"

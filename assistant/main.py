@@ -15,7 +15,12 @@ os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 os.environ.setdefault("HF_HUB_VERBOSITY", "error")
 
 from . import config
-from .lib import clean_for_speech, extract_memos, find_wake, is_bye, is_noise, is_stop, split_sentences
+from datetime import datetime
+
+from .lib import (
+    clean_for_speech, extract_confirm, extract_memos, extract_report, find_wake, is_bye, is_no, is_noise,
+    is_research, is_stop, is_yes, report_name, speakable, split_sentences,
+)
 
 DIM, CYAN, PINK, RESET = "\033[2m", "\033[36m", "\033[35m", "\033[0m"
 
@@ -37,8 +42,11 @@ class Assistant:
         self.text_mode = text_mode
         self.active_until = 0.0
         self.task = None  # いま考えている返事
+        self.pending = None  # 「いい？」と聞いている変更 (内容, 聞いた時刻)
         # よく使う声は先に作っておく
-        self.player.precache(["ちょっと調べるね。", "うん、なに？", "またね。", "ごめん、うまく考えられなかった。"])
+        self.player.precache(["ちょっと調べるね。", "うん、なに？", "またね。", "ごめん、うまく考えられなかった。",
+                              "わかった、じっくり調べるね。少し待ってて。", "くわしくはレポートに書いといたよ。",
+                              "わかった、やめとくね。", "了解、やるね。"])
         if not text_mode:
             from .ears import Ears, Transcriber
 
@@ -62,26 +70,36 @@ class Assistant:
         self.player.stop()
         self.brain.cancel()
 
-    def respond(self, text):
+    def respond(self, text, mode="chat"):
         self.interrupt()
         if self.task:
             self.task.join(timeout=2)
-        self.task = threading.Thread(target=self._respond, args=(text,), daemon=True)
+        self.task = threading.Thread(target=self._respond, args=(text, mode), daemon=True)
         self.task.start()
 
-    def _respond(self, text):
+    def _respond(self, text, mode="chat"):
         gen = self.player.gen
-        buf, full, spoke = "", "", False
-        for kind, val in self.brain.ask(text):
+        full, spoke = "", False
+        done = 0  # 読み上げに回した長さ（【メモ】などより前の部分の）
+        if mode == "research":
+            self.player.say("わかった、じっくり調べるね。少し待ってて。", cache=True)
+            spoke = True
+        elif mode == "change":
+            self.player.say("了解、やるね。", cache=True)
+            spoke = True
+        for kind, val in self.brain.ask(text, mode):
             if self.player.gen != gen:
                 return  # 止められた
-            if kind == "tool" and not spoke:
-                self.player.say("ちょっと調べるね。", cache=True)
-                spoke = True
+            if kind == "tool":
+                log(f"{DIM}  ({val}){RESET}")
+                if not spoke:
+                    self.player.say("ちょっと調べるね。", cache=True)
+                    spoke = True
             elif kind == "text":
-                buf += val
                 full += val
-                sents, buf = split_sentences(buf)
+                head = speakable(full)
+                sents, rest = split_sentences(head[done:])
+                done = len(head) - len(rest)
                 for s in sents:
                     s = clean_for_speech(s)
                     if s:
@@ -90,14 +108,26 @@ class Assistant:
             elif kind == "error":
                 log(f"{DIM}(エラー: {val}){RESET}")
                 self.player.say("ごめん、うまく考えられなかった。", cache=True)
-        rest = clean_for_speech(buf)
+        rest = clean_for_speech(speakable(full)[done:])
         if rest and self.player.gen == gen:
             self.player.say(rest)
+        report = extract_report(full)
+        if report:
+            config.RESEARCH_DIR.mkdir(parents=True, exist_ok=True)
+            path = config.RESEARCH_DIR / report_name(text, datetime.now())
+            path.write_text(f"# {text}\n\n{report}\n")
+            log(f"{CYAN}(レポート: {path}){RESET}")
+            self.player.say("くわしくはレポートに書いといたよ。", cache=True)
+        plan = extract_confirm(full) if mode == "chat" else None
+        self.pending = (plan, time.time()) if plan else None
+        if plan:
+            log(f"{CYAN}(変更の確認待ち: {plan}){RESET}")
         _, memos = extract_memos(full)
         if memos:
             self.brain.remember(memos)
             log(f"{DIM}(覚えた: {' / '.join(memos)}){RESET}")
-        self.active_until = time.time() + config.FOLLOW_SEC
+        # 「いい？」と聞いたときは、答えを長めに待つ
+        self.active_until = time.time() + config.FOLLOW_SEC + (20 if plan else 0)
 
     def hear(self, text, from_mic=True):
         """聞き取った一文を処理する。"""
@@ -110,6 +140,20 @@ class Assistant:
             return
         log(f"{CYAN}あなた ▸ {text}{RESET}")
         said = rest if woke else text
+        # 「いい？」と聞いた変更への返事（2分以内）
+        pending = self.pending
+        if said:
+            self.pending = None  # 答えたら（何と答えても）確認は終わり
+        if pending and said and time.time() - pending[1] < 120:
+            plan = pending[0]
+            if is_yes(said):
+                self.respond(f"いいよ。さっきの変更をやって: {plan}", mode="change")
+                return
+            if is_no(said):
+                self.interrupt()
+                self.player.say("わかった、やめとくね。", cache=True)
+                self.active_until = time.time() + config.FOLLOW_SEC
+                return
         if is_stop(said):
             self.interrupt()
             self.active_until = time.time() + config.FOLLOW_SEC
@@ -125,7 +169,7 @@ class Assistant:
             self.player.say("またね。", cache=True)
             self.active_until = 0
             return
-        self.respond(said)
+        self.respond(said, mode="research" if is_research(said) else "chat")
         if woke:
             self.player.play_raw(*self.chime)
 

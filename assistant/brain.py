@@ -18,9 +18,36 @@ PERSONA = """あなたはユーザーの Mac に住んでいる、ユーザー�
 - 記号、箇条書き、見出し、マークダウン、絵文字、URL は使わない。
 - 天気、ニュース、営業時間など新しい情報が要るときは Web 検索する。わからないことは、わからないと言う。
 - 聞き取りの間違いで変な文になっていたら、意味を推測するか、短く聞き返す。
+- ファイルを読んでよいのは作業フォルダ（{workspace}）の中。聞かれたら Read / Glob / Grep で中身を確かめて答える。
+- ファイルを変えて（作って・消して）と頼まれたら、このターンではまだ変えない。まず中身を確かめて、
+  何をどう変えるかを1〜2文で言い「いい？」と聞く。そして返事の最後に【確認: どのファイルの、どこを、どう変えるか】を
+  具体的に書く（読み上げられない。ユーザーが「いいよ」と言うと、この内容で変更する番になる）。
+  作業フォルダの外は変えられないと言う。
 - ユーザーに「覚えておいて」と言われたこと、またはこの先役に立つユーザーのこと（好み、予定、家族、作っているもの）を知ったら、
   返事の最後に【メモ: 内容】と書く。これは読み上げられず、あとで「覚えていること」に入る。
 """
+
+
+RESEARCH = """
+いまは「詳しい調べもの」の番。Web 検索とページの読み込みを使って、複数の情報源で確かめる。
+ユーザーは声で待っているので、検索は多くても6回くらいにして、2〜3分以内に答える。
+返事は2つに分けて書く:
+1. 最初に、声で読む要点を2〜4文（話し言葉、記号なし）。
+2. そのあと行を変えて【レポート】と書き、続けて Markdown の詳しいまとめを書く（見出し、箇条書き、比較の表、
+   最後に出典の URL 一覧）。これは読み上げられず、ファイルに保存される。
+"""
+
+CHANGE = """
+いまは「ファイルを変える」番。ユーザーは直前の【確認】の内容に「いいよ」と言った。
+その内容どおりに、作業フォルダ（{workspace}）の中だけを変える。確認した内容より広げない。
+終わったら、何をしたかを1〜2文で言う。うまくいかなかったら、そう言う。
+"""
+
+READ_TOOLS = ["WebSearch", "WebFetch", "Read", "Glob", "Grep"]
+# 変えるときだけ書き込みを許す。コマンドは中身を見るものだけ
+def write_tools():
+    w = f"//{str(config.WORKSPACE).lstrip('/')}/**"  # 「//」は絶対パスの意味（Edit の決まりは Write にも効く）
+    return READ_TOOLS + [f"Edit({w})", "Bash(ls:*)", "Bash(git status:*)", "Bash(git diff:*)"]
 
 
 class Brain:
@@ -29,8 +56,8 @@ class Brain:
         self.session = None
         self.last = 0.0
         self.proc = None
-        self.cwd = config.DATA / "workdir"
-        self.cwd.mkdir(parents=True, exist_ok=True)
+        # 会話は作業場所ごとに保存されるので、いつも同じ場所で動かす
+        self.cwd = config.WORKSPACE
 
     def memory(self) -> str:
         try:
@@ -46,10 +73,12 @@ class Brain:
             for m in memos:
                 f.write(f"- {datetime.now():%Y-%m-%d} {m}\n")
 
-    def system_prompt(self) -> str:
+    def system_prompt(self, mode="chat") -> str:
         n = datetime.now()
         mem = self.memory() or "（まだない）"
-        return f"{PERSONA}\n今は {n:%Y年%-m月%-d日}（{WEEK[n.weekday()]}）{n:%H:%M}。\n\n覚えていること:\n{mem}\n"
+        extra = {"research": RESEARCH, "change": CHANGE}.get(mode, "")
+        persona = (PERSONA + extra).replace("{workspace}", str(config.WORKSPACE))
+        return f"{persona}\n今は {n:%Y年%-m月%-d日}（{WEEK[n.weekday()]}）{n:%H:%M}。\n\n覚えていること:\n{mem}\n"
 
     def reset(self):
         self.session = None
@@ -58,16 +87,20 @@ class Brain:
         if self.proc and self.proc.poll() is None:
             self.proc.kill()
 
-    def ask(self, text: str):
-        """("text", 差分) / ("tool", 名前) / ("error", 文) を順に返す。"""
+    def ask(self, text: str, mode: str = "chat"):
+        """("text", 差分) / ("tool", 名前) / ("error", 文) を順に返す。
+
+        mode: chat = ふつうの会話（読むだけ）/ research = 詳しい調べもの / change = 承認ずみの変更
+        """
         if self.session and time.time() - self.last > config.SESSION_IDLE_SEC:
             self.session = None
         cmd = [
-            "claude", "-p", "--model", config.MODEL,
+            "claude", "-p", "--model", config.RESEARCH_MODEL if mode == "research" else config.MODEL,
             "--strict-mcp-config", "--setting-sources", "",
             "--output-format", "stream-json", "--include-partial-messages", "--verbose",
-            "--allowedTools", "WebSearch", "WebFetch",
-            "--system-prompt", self.system_prompt(),
+            "--allowedTools", *(write_tools() if mode == "change" else READ_TOOLS),
+            "--disallowedTools", "Agent", "Task",  # 下請けに出すと遅く、許可の外で動きうる
+            "--system-prompt", self.system_prompt(mode),
         ]
         if self.session:
             cmd += ["--resume", self.session]

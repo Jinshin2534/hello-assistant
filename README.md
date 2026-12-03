@@ -5,6 +5,8 @@
 - 耳: Mac のマイク → silero-vad で発話を切り出し → Whisper large-v3-turbo（mlx、Mac 内で処理）
 - 頭: ログイン済みの Claude Code（`claude -p`、API キー不要）。会話はつながっていて、必要なら Web 検索もする
 - 声: Hugging Face の Qwen3-TTS（0.6B CustomVoice、mlx-audio で Mac 内で合成）の用意された声 serena。文ができた順に読むので、返事の頭が早く出る（短い文で約1.5秒）
+- 詳しい調べもの: 「〜を詳しく調べて」「リサーチして」と言うと、賢いほうのモデル（sonnet）が何回か検索して、要点を声で言い、詳しいまとめ（表・出典つき）を `data/research/` に Markdown で保存する（1〜3分）
+- ファイルの変更: 作業フォルダ（既定 `~/ranzo_project`）の中のファイルを読んで答えたり、変えたりできる。変える前に必ず「〇〇を△△に変えるね、いい？」と聞き、「いいよ」で初めて書き込める（「だめ」「やめて」で取りやめ）。書き込みは作業フォルダの中だけに仕組みで制限してあり、コマンドは `ls` と `git status/diff` だけ
 - 記憶: 「覚えといて」と言ったことは `data/memory.md` に残り、次から前提にする（手で書き換えてもよい）
 
 ## 使い方
@@ -28,6 +30,8 @@
 |---|---|---|
 | `ASSISTANT_MIC` | `mac` | `mac` = MacBook のマイク / `headphones` = ヘッドホンのマイク / 機器名の一部 |
 | `ASSISTANT_MODEL` | `haiku` | `sonnet` にすると賢くなるが少し遅い |
+| `ASSISTANT_RESEARCH_MODEL` | `sonnet` | 「詳しく調べて」のときのモデル |
+| `ASSISTANT_WORKSPACE` | `~/ranzo_project` | 読んだり変えたりしてよいフォルダ |
 | `ASSISTANT_SPEED` | `1.0`（sbv2 は `1.25`） | 話す速さ（大きいほど速い。qwen は高さを変えずに伸び縮みさせる） |
 | `ASSISTANT_TTS` | `qwen` | `sbv2` にすると前の Style-Bert-VITS2 の声 |
 | `ASSISTANT_QWEN_VOICE` | `serena` | Qwen3 の用意された声（`vivian` `ono_anna` など）。空にすると下の手本の声をまねる |
@@ -40,5 +44,5 @@
 Qwen3-TTS は Apache-2.0。JVNV の声モデルは CC BY-SA 4.0。
 
 ```sh
-uv run pytest   # 呼びかけ判定・文の区切り・読み上げ用の整形のテスト
+uv run pytest   # 呼びかけ判定・文の区切り・読み上げ用の整形・確認と返事の判定のテスト
 ```

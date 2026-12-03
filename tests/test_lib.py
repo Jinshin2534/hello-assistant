@@ -47,3 +47,38 @@ def test_noise_and_commands():
     assert is_stop("ストップ") and is_stop("止めて！")
     assert not is_stop("止めてあった自転車はどこ？")
     assert is_bye("おやすみ") and is_bye("またね")
+
+
+from datetime import datetime
+
+from assistant.lib import extract_confirm, extract_report, is_no, is_research, is_yes, report_name, speakable
+
+
+def test_research_intent():
+    assert is_research("Mac の音声合成について詳しく調べて")
+    assert is_research("最近の電気自動車、リサーチしといて")
+    assert is_research("京都の紅葉スポット調べてまとめて")
+    assert not is_research("明日の天気調べて")
+
+
+def test_confirm_and_report_markers():
+    t = "README に使い方を足すね、いい？【確認: hello-assistant/README.md の末尾に「使い方」節を追加】"
+    assert extract_confirm(t) == "hello-assistant/README.md の末尾に「使い方」節を追加"
+    assert speakable(t) == "README に使い方を足すね、いい？"
+    assert extract_confirm("ふつうの返事。") is None
+    r = "要点はこう。\n【メモ: 車が好き】\n【レポート】\n# まとめ\n- A\n"
+    assert extract_report(r) == "# まとめ\n- A"
+    assert speakable(r) == "要点はこう。\n"
+    assert extract_report("レポートなし") is None
+
+
+def test_yes_no():
+    for y in ["うん", "いいよ", "お願い", "うん、やって", "OK", "オッケー"]:
+        assert is_yes(y), y
+    for n in ["だめ", "いや、やめとこ", "ちょっと待って", "ううん", "違う"]:
+        assert is_no(n) and not is_yes(n), n
+    assert not is_yes("うんと長い別の話なんだけど明日の予定どうなってる")
+
+
+def test_report_name():
+    assert report_name("Mac の音声合成について詳しく調べて", datetime(2026, 12, 4, 9, 5)) == "2026-12-04-0905-Mac-の音声合成について詳しく調べて.md"
