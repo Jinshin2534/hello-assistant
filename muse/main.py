@@ -1,0 +1,180 @@
+"""ミューズ本体: 「ねえミューズ」で呼んで、声で話す。"""
+import argparse
+import os
+import warnings
+import queue
+import sys
+import threading
+import time
+
+import numpy as np
+import sounddevice as sd
+
+warnings.filterwarnings("ignore")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
+os.environ.setdefault("HF_HUB_VERBOSITY", "error")
+
+from . import config
+from .lib import clean_for_speech, extract_memos, find_wake, is_bye, is_noise, is_stop, split_sentences
+
+DIM, CYAN, PINK, RESET = "\033[2m", "\033[36m", "\033[35m", "\033[0m"
+
+
+def log(s):
+    print(s, flush=True)
+
+
+class Muse:
+    def __init__(self, text_mode=False):
+        from .brain import Brain
+        from .voice import Player, Voice, chime
+
+        log(f"{DIM}声を読み込み中…{RESET}")
+        self.player = Player(Voice(), on_line=lambda t: log(f"{PINK}ミューズ ▸ {t}{RESET}"))
+        self.chime = chime()
+        self.brain = Brain(config.DATA / "memory.md")
+        self.events: queue.Queue = queue.Queue()
+        self.text_mode = text_mode
+        self.active_until = 0.0
+        self.task = None  # いま考えている返事
+        # よく使う声は先に作っておく
+        self.player.precache(["ちょっと調べるね。", "うん、なに？", "またね。", "ごめん、うまく考えられなかった。"])
+        if not text_mode:
+            from .ears import Ears, Transcriber
+
+            log(f"{DIM}耳を読み込み中…{RESET}")
+            self.stt = Transcriber()
+            self.ears = Ears(self.events)
+            out_name = sd.query_devices(sd.default.device[1])["name"]
+            # スピーカーで鳴らすと自分の声を聞いてしまうので、しゃべっている間は耳をふさぐ
+            self.speaker_out = any(k in out_name.lower() for k in ["スピーカー", "speaker"])
+            log(f"{DIM}マイク: {self.ears.device_name} / 出力: {out_name}{RESET}")
+
+    # 返事をしているあいだ・返事のあと少しは、呼びかけなしで続けて話せる
+    def in_conversation(self):
+        if self.player.busy() or (self.task and self.task.is_alive()):
+            return True
+        if self.active_until <= 0:
+            return False
+        return time.time() < max(self.active_until, self.player.finished_at + config.FOLLOW_SEC)
+
+    def interrupt(self):
+        self.player.stop()
+        self.brain.cancel()
+
+    def respond(self, text):
+        self.interrupt()
+        if self.task:
+            self.task.join(timeout=2)
+        self.task = threading.Thread(target=self._respond, args=(text,), daemon=True)
+        self.task.start()
+
+    def _respond(self, text):
+        gen = self.player.gen
+        buf, full, spoke = "", "", False
+        for kind, val in self.brain.ask(text):
+            if self.player.gen != gen:
+                return  # 止められた
+            if kind == "tool" and not spoke:
+                self.player.say("ちょっと調べるね。", cache=True)
+                spoke = True
+            elif kind == "text":
+                buf += val
+                full += val
+                sents, buf = split_sentences(buf)
+                for s in sents:
+                    s = clean_for_speech(s)
+                    if s:
+                        self.player.say(s)
+                        spoke = True
+            elif kind == "error":
+                log(f"{DIM}(エラー: {val}){RESET}")
+                self.player.say("ごめん、うまく考えられなかった。", cache=True)
+        rest = clean_for_speech(buf)
+        if rest and self.player.gen == gen:
+            self.player.say(rest)
+        _, memos = extract_memos(full)
+        if memos:
+            self.brain.remember(memos)
+            log(f"{DIM}(覚えた: {' / '.join(memos)}){RESET}")
+        self.active_until = time.time() + config.FOLLOW_SEC
+
+    def hear(self, text, from_mic=True):
+        """聞き取った一文を処理する。"""
+        if is_noise(text):
+            return
+        woke, rest = find_wake(text)
+        talking = self.in_conversation()
+        if not woke and not talking:
+            log(f"{DIM}  …{text}{RESET}")
+            return
+        log(f"{CYAN}あなた ▸ {text}{RESET}")
+        said = rest if woke else text
+        if is_stop(said):
+            self.interrupt()
+            self.active_until = time.time() + config.FOLLOW_SEC
+            return
+        if woke and not said:
+            self.interrupt()
+            self.player.play_raw(*self.chime)
+            self.player.say("うん、なに？", cache=True)
+            self.active_until = time.time() + config.FOLLOW_SEC + 3
+            return
+        if is_bye(said):
+            self.interrupt()
+            self.player.say("またね。", cache=True)
+            self.active_until = 0
+            return
+        self.respond(said)
+        if woke:
+            self.player.play_raw(*self.chime)
+
+    def run_mic(self):
+        self.ears.start()
+        log(f"\n「ねえミューズ」と呼んでね（Ctrl+C で終了）\n")
+        while True:
+            ev = self.events.get()
+            if ev[0] == "start":
+                # 話しかけたら、しゃべっている途中でも止まる（ヘッドホンのときだけ）
+                if self.player.playing and not self.speaker_out:
+                    self.player.stop()
+                continue
+            audio = ev[1]
+            t0 = time.time()
+            text = self.stt.transcribe(audio)
+            if text:
+                log(f"{DIM}  [{len(audio)/16000:.1f}秒 → {time.time()-t0:.1f}秒で文字に]{RESET}")
+                self.hear(text)
+
+    def watch_speaker(self):
+        """スピーカー出力のとき、しゃべっている間はマイクを止める。"""
+        while True:
+            self.ears.muted = self.speaker_out and self.player.busy()
+            time.sleep(0.05)
+
+    def run_text(self):
+        log("文字で話しかけてね（「ねえミューズ」で呼ぶ。Ctrl+D で終了）")
+        for line in sys.stdin:
+            self.hear(line.strip(), from_mic=False)
+            time.sleep(0.3)
+            while (self.task and self.task.is_alive()) or self.player.busy():
+                time.sleep(0.1)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="ミューズ: 声で話す自分専用 AI")
+    ap.add_argument("--text", action="store_true", help="マイクの代わりに文字で話しかける（試し用）")
+    a = ap.parse_args()
+    m = Muse(text_mode=a.text)
+    try:
+        if a.text:
+            m.run_text()
+        else:
+            threading.Thread(target=m.watch_speaker, daemon=True).start()
+            m.run_mic()
+    except KeyboardInterrupt:
+        log("\nまたね。")
+
+
+if __name__ == "__main__":
+    main()

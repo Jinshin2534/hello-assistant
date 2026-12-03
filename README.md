@@ -1,0 +1,40 @@
+# ミューズ
+
+「ねえミューズ」と呼ぶと、声で答えてくれる自分専用の AI（Mac 用）。
+
+- 耳: Mac のマイク → silero-vad で発話を切り出し → Whisper large-v3-turbo（mlx、Mac 内で処理）
+- 頭: ログイン済みの Claude Code（`claude -p`、API キー不要）。会話はつながっていて、必要なら Web 検索もする
+- 声: Hugging Face の Style-Bert-VITS2（JVNV の女性の声）を Mac 内で合成。文ができた順に読むので、返事の頭がすぐ出る
+- 記憶: 「覚えといて」と言ったことは `data/memory.md` に残り、次から前提にする（手で書き換えてもよい）
+
+## 使い方
+
+```sh
+./muse.sh          # マイクで話す
+./muse.sh --text   # 文字で試す
+```
+
+- 「ねえミューズ、〜」で質問。「ねえミューズ」だけなら「うん、なに？」と待ってくれる
+- 返事のあと10秒は、呼びかけなしで続けて話せる
+- ヘッドホンで聞いているときは、しゃべっている途中で話しかけると止まる。「ストップ」でも止まる
+- 「またね」「おやすみ」で会話を閉じる
+
+最初の起動でモデル（約3GB）をダウンロードする。初回はターミナルにマイクの許可を出す。
+
+## 設定（環境変数）
+
+| 変数 | 既定 | 意味 |
+|---|---|---|
+| `MUSE_MIC` | `mac` | `mac` = MacBook のマイク / `headphones` = ヘッドホンのマイク / 機器名の一部 |
+| `MUSE_MODEL` | `haiku` | `sonnet` にすると賢くなるが少し遅い |
+| `MUSE_STYLE` | `Neutral` | `Happy` `Sad` `Angry` など |
+| `MUSE_SPEED` | `1.0` | 話す速さ |
+| `MUSE_VOICE_DIR` / `MUSE_VOICE_FILE` | `jvnv-F1-jp` | `jvnv-F2-jp` など別の声。`MUSE_VOICE_REPO` で別の Style-Bert-VITS2 モデルも使える |
+
+ヘッドホンのマイクを使うと、Bluetooth が通話用の方式に切り替わって音質が落ちる。なので既定では Mac のマイクで聞き、ヘッドホンには声だけを流す。
+
+JVNV の声モデルは CC BY-SA 4.0。
+
+```sh
+uv run pytest   # 呼びかけ判定・文の区切り・読み上げ用の整形のテスト
+```
