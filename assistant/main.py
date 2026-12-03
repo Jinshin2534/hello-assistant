@@ -1,4 +1,4 @@
-"""ミューズ本体: 「ねえミューズ」で呼んで、声で話す。"""
+"""本体: 「ハロー、アシスタント」で呼んで、声で話す。"""
 import argparse
 import os
 import warnings
@@ -24,13 +24,13 @@ def log(s):
     print(s, flush=True)
 
 
-class Muse:
+class Assistant:
     def __init__(self, text_mode=False):
         from .brain import Brain
         from .voice import Player, Voice, chime
 
         log(f"{DIM}声を読み込み中…{RESET}")
-        self.player = Player(Voice(), on_line=lambda t: log(f"{PINK}ミューズ ▸ {t}{RESET}"))
+        self.player = Player(Voice(), on_line=lambda t: log(f"{PINK}アシスタント ▸ {t}{RESET}"))
         self.chime = chime()
         self.brain = Brain(config.DATA / "memory.md")
         self.events: queue.Queue = queue.Queue()
@@ -131,7 +131,7 @@ class Muse:
 
     def run_mic(self):
         self.ears.start()
-        log(f"\n「ねえミューズ」と呼んでね（Ctrl+C で終了）\n")
+        log(f"\n「ハロー、アシスタント」と呼んでね（Ctrl+C で終了）\n")
         while True:
             ev = self.events.get()
             if ev[0] == "start":
@@ -153,7 +153,7 @@ class Muse:
             time.sleep(0.05)
 
     def run_text(self):
-        log("文字で話しかけてね（「ねえミューズ」で呼ぶ。Ctrl+D で終了）")
+        log("文字で話しかけてね（「ハロー、アシスタント」で呼ぶ。Ctrl+D で終了）")
         for line in sys.stdin:
             self.hear(line.strip(), from_mic=False)
             time.sleep(0.3)
@@ -162,10 +162,10 @@ class Muse:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="ミューズ: 声で話す自分専用 AI")
+    ap = argparse.ArgumentParser(description="ハローアシスタント: 声で話す自分専用 AI")
     ap.add_argument("--text", action="store_true", help="マイクの代わりに文字で話しかける（試し用）")
     a = ap.parse_args()
-    m = Muse(text_mode=a.text)
+    m = Assistant(text_mode=a.text)
     try:
         if a.text:
             m.run_text()

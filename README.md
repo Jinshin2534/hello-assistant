@@ -1,6 +1,6 @@
-# ミューズ
+# ハローアシスタント
 
-「ねえミューズ」と呼ぶと、声で答えてくれる自分専用の AI（Mac 用）。
+「ハロー、アシスタント」と呼ぶと、声で答えてくれる自分専用の AI（Mac 用）。
 
 - 耳: Mac のマイク → silero-vad で発話を切り出し → Whisper large-v3-turbo（mlx、Mac 内で処理）
 - 頭: ログイン済みの Claude Code（`claude -p`、API キー不要）。会話はつながっていて、必要なら Web 検索もする
@@ -10,11 +10,11 @@
 ## 使い方
 
 ```sh
-./muse.sh          # マイクで話す
-./muse.sh --text   # 文字で試す
+./assistant.sh          # マイクで話す
+./assistant.sh --text   # 文字で試す
 ```
 
-- 「ねえミューズ、〜」で質問。「ねえミューズ」だけなら「うん、なに？」と待ってくれる
+- 「ハロー、アシスタント、〜」で質問。「ハロー、アシスタント」だけなら「うん、なに？」と待ってくれる
 - 返事のあと10秒は、呼びかけなしで続けて話せる
 - ヘッドホンで聞いているときは、しゃべっている途中で話しかけると止まる。「ストップ」でも止まる
 - 「またね」「おやすみ」で会話を閉じる
@@ -25,11 +25,11 @@
 
 | 変数 | 既定 | 意味 |
 |---|---|---|
-| `MUSE_MIC` | `mac` | `mac` = MacBook のマイク / `headphones` = ヘッドホンのマイク / 機器名の一部 |
-| `MUSE_MODEL` | `haiku` | `sonnet` にすると賢くなるが少し遅い |
-| `MUSE_STYLE` | `Neutral` | `Happy` `Sad` `Angry` など |
-| `MUSE_SPEED` | `1.0` | 話す速さ |
-| `MUSE_VOICE_DIR` / `MUSE_VOICE_FILE` | `jvnv-F1-jp` | `jvnv-F2-jp` など別の声。`MUSE_VOICE_REPO` で別の Style-Bert-VITS2 モデルも使える |
+| `ASSISTANT_MIC` | `mac` | `mac` = MacBook のマイク / `headphones` = ヘッドホンのマイク / 機器名の一部 |
+| `ASSISTANT_MODEL` | `haiku` | `sonnet` にすると賢くなるが少し遅い |
+| `ASSISTANT_STYLE` | `Neutral` | `Happy` `Sad` `Angry` など |
+| `ASSISTANT_SPEED` | `1.25` | 話す速さ（大きいほど速い） |
+| `ASSISTANT_VOICE_DIR` / `ASSISTANT_VOICE_FILE` | `jvnv-F1-jp` | `jvnv-F2-jp` など別の声。`ASSISTANT_VOICE_REPO` で別の Style-Bert-VITS2 モデルも使える |
 
 ヘッドホンのマイクを使うと、Bluetooth が通話用の方式に切り替わって音質が落ちる。なので既定では Mac のマイクで聞き、ヘッドホンには声だけを流す。
 

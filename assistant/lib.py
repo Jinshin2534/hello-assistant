@@ -2,7 +2,11 @@
 import re
 import unicodedata
 
-WAKE_NAMES = ["ミューズ", "ミューツ", "ミュウズ", "ミューず", "ミューズー", "ニューズ", "MUSE", "ミューズさん"]
+# 「ハロー、アシスタント」の聞き取りゆれ（カタカナ・大文字にしてから当てる）
+_HELLO = r"(?:ハロー|ハロ|ハローウ|ハーロー|ヘロー|ヘロウ|ハロウ|HELLO|HALLO)"
+_ASSIST = r"(?:アシスタント|アシスタンツ|アシスタンス|ASSISTANT)"
+_SEP = r"[\s、。,.!?！？ー〜]*"
+WAKE = re.compile(_HELLO + _SEP + _ASSIST)
 
 _HALLUCINATIONS = [
     "ご視聴ありがとうございました", "チャンネル登録", "おやすみなさい", "ありがとうございました",
@@ -21,24 +25,21 @@ def normalize(s: str) -> str:
 
 
 def find_wake(text: str):
-    """呼びかけ（ねえミューズ）があれば (True, そのあとの言葉) を返す。
+    """呼びかけ（ハロー、アシスタント）があれば (True, そのあとの言葉) を返す。
 
-    「ミューズ」が文の頭近く（最初の8文字以内）にあるときだけ呼びかけとみなす。
-    途中に出てくる「ミューズって何？」のような話題は呼びかけにしない。
+    文の頭近く（前に「ねえ」くらいまで）にあるときだけ呼びかけとみなし、
+    「きのうハローアシスタントの話をした」のような話題は呼びかけにしない。
     """
     raw = text.strip()  # 長さを変えないため NFKC はかけない
     kata = to_katakana(raw).upper()
-    for name in sorted(WAKE_NAMES, key=len, reverse=True):
-        n = name.upper()
-        for m in re.finditer(re.escape(n), kata):
-            head = re.sub(r"[\s、。,.!?！？ー]+", "", kata[: m.start()])
-            if len(head) > 4:
-                continue
-            rest = raw[m.end():]
-            rest = re.sub(r"^(さん|ちゃん)", "", rest)
-            rest = rest.lstrip(" 、。,.!?！？ー〜")
-            return True, rest.strip()
-    return False, text.strip()
+    m = WAKE.search(kata)
+    if not m:
+        return False, raw
+    head = re.sub(r"[\s、。,.!?！？ー]+", "", kata[: m.start()])
+    if len(head) > 4:
+        return False, raw
+    rest = raw[m.end():].lstrip(" 、。,.!?！？ー〜")
+    return True, rest.strip()
 
 
 def is_noise(text: str) -> bool:

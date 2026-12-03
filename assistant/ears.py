@@ -98,7 +98,7 @@ class Transcriber:
     def transcribe(self, audio: np.ndarray) -> str:
         r = self.mw.transcribe(
             audio, path_or_hf_repo=config.WHISPER, language="ja",
-            initial_prompt="AIアシスタントのミューズとの会話。", condition_on_previous_text=False,
+            initial_prompt="ハロー、アシスタント。AIアシスタントとの会話。", condition_on_previous_text=False,
             no_speech_threshold=0.6,
         )
         return r["text"].strip()

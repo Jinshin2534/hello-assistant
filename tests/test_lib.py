@@ -1,14 +1,15 @@
-from muse.lib import find_wake, split_sentences, extract_memos, clean_for_speech, is_noise, is_stop, is_bye
+from assistant.lib import find_wake, split_sentences, extract_memos, clean_for_speech, is_noise, is_stop, is_bye
 
 
 def test_wake_variants():
     for t, rest in [
-        ("ねえミューズ、明日の天気は？", "明日の天気は？"),
-        ("ねえ、みゅーず。今何時？", "今何時？"),
-        ("ねぇミューズ", ""),
-        ("ミューズさん、タイマー3分", "タイマー3分"),
-        ("Hey Muse what's up", "what's up"),
-        ("ねーミュウズ 調べて", "調べて"),
+        ("ハローアシスタント、明日の天気は？", "明日の天気は？"),
+        ("ハロー、アシスタント。今何時？", "今何時？"),
+        ("はろーあしすたんと", ""),
+        ("ハロアシスタント タイマー3分", "タイマー3分"),
+        ("Hello Assistant, what's up", "what's up"),
+        ("Hello, assistant.", ""),
+        ("ねえ、ハローアシスタント、調べて", "調べて"),
     ]:
         ok, r = find_wake(t)
         assert ok, t
@@ -16,8 +17,10 @@ def test_wake_variants():
 
 
 def test_wake_not_in_middle():
-    assert not find_wake("きのう美術館でミューズの絵を見た")[0]
+    assert not find_wake("アシスタントってどういう仕事？")[0]  # ハローがない
+    assert not find_wake("きのう会社でハローアシスタントの話をした")[0]  # 文の途中
     assert not find_wake("今日はいい天気ですね")[0]
+    assert not find_wake("ハローワークに行った")[0]
 
 
 def test_split_sentences_streaming():
