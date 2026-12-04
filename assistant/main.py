@@ -79,7 +79,7 @@ class Assistant:
 
     def _respond(self, text, mode="chat"):
         gen = self.player.gen
-        full, spoke = "", False
+        full, spoke, failed = "", False, False
         done = 0  # 読み上げに回した長さ（【メモ】などより前の部分の）
         if mode == "research":
             self.player.say("わかった、じっくり調べるね。少し待ってて。", cache=True)
@@ -107,7 +107,9 @@ class Assistant:
                         spoke = True
             elif kind == "error":
                 log(f"{DIM}(エラー: {val}){RESET}")
-                self.player.say("ごめん、うまく考えられなかった。", cache=True)
+                if not failed:  # 1回の返事で謝るのは1度だけ
+                    self.player.say("ごめん、うまく考えられなかった。", cache=True)
+                    failed = True
         rest = clean_for_speech(speakable(full)[done:])
         if rest and self.player.gen == gen:
             self.player.say(rest)
