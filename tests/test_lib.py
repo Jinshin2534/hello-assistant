@@ -82,3 +82,15 @@ def test_yes_no():
 
 def test_report_name():
     assert report_name("Mac の音声合成について詳しく調べて", datetime(2026, 12, 4, 9, 5)) == "2026-12-04-0905-Mac-の音声合成について詳しく調べて.md"
+
+
+from assistant.watch import is_connected, settled
+
+
+def test_watch_helpers():
+    assert is_connected(["WH-1000XM6"]) and is_connected(["wh-1000xm6 (2)"])
+    assert not is_connected(["JBL Flip 6"]) and not is_connected([])
+    assert settled([True]) is None
+    assert settled([False, True]) is None
+    assert settled([True, True]) is True
+    assert settled([True, False, False]) is False

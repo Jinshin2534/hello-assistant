@@ -208,6 +208,7 @@ class Assistant:
 def main():
     ap = argparse.ArgumentParser(description="ハローアシスタント: 声で話す自分専用 AI")
     ap.add_argument("--text", action="store_true", help="マイクの代わりに文字で話しかける（試し用）")
+    ap.add_argument("--ready-chime", action="store_true", help="聞き始めたら「ポン」と鳴らす（自動起動用）")
     a = ap.parse_args()
     m = Assistant(text_mode=a.text)
     try:
@@ -215,6 +216,8 @@ def main():
             m.run_text()
         else:
             threading.Thread(target=m.watch_speaker, daemon=True).start()
+            if a.ready_chime:
+                m.player.play_raw(*m.chime)
             m.run_mic()
     except KeyboardInterrupt:
         log("\nまたね。")

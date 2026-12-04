@@ -24,6 +24,16 @@
 
 最初の起動でモデル（約2GB）をダウンロードする。初回はターミナルにマイクの許可を出す。
 
+## ヘッドホンをつないだら自動で起動
+
+```sh
+./autostart.sh install    # ログイン時に見張り役を常駐させる（すぐ動き始める）
+./autostart.sh status     # 様子を見る
+./autostart.sh uninstall  # 外す
+```
+
+見張り役（`assistant/watch.py`、launchd）が3秒ごとに Bluetooth の接続を見て、WH-1000XM6 がつながったらアシスタントを起動し、外れたら止める。準備ができると「ポン」と鳴る。記録は `data/watch.log` と `data/assistant.log`。ヘッドホンの名前は `ASSISTANT_HEADPHONES` で変えられる（`./autostart.sh install` し直す）。
+
 ## 設定（環境変数）
 
 | 変数 | 既定 | 意味 |
