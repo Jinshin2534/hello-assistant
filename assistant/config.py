@@ -36,5 +36,9 @@ VOICE_STYLE_WEIGHT = float(os.environ.get("ASSISTANT_STYLE_WEIGHT", "1.0"))
 VOICE_SPEED = float(os.environ.get("ASSISTANT_SPEED", "1.0" if TTS == "qwen" else "1.25"))
 BERT = "ku-nlp/deberta-v2-large-japanese-char-wwm"
 
+# 黒板（会話の地図）の画面と、それを書く書記のモデル
+SCREEN_PORT = int(os.environ.get("ASSISTANT_SCREEN_PORT", "8765"))
+SCRIBE_MODEL = os.environ.get("ASSISTANT_SCRIBE_MODEL", "haiku")
+
 FOLLOW_SEC = float(os.environ.get("ASSISTANT_FOLLOW", "10"))  # 返事のあと、呼びかけなしで続けて話せる秒数
 SESSION_IDLE_SEC = 30 * 60  # これだけ空いたら会話をリセット

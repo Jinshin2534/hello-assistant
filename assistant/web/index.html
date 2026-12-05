@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>アシスタントの黒板</title>
+<style>
+  :root {
+    --board: #1f3a2e; --board-2: #24453a; --chalk: #eef0e6; --dim: #a9b8ad; --line: #3d5e50;
+    --topic: #eef0e6; --idea: #ffe27a; --premise: #9fd3ff; --uncertain: #ffb38a; --disagree: #ff8fa3;
+    --fact: #b9f2a1; --todo: #d7b6ff; --point: #ffd84d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #142821; color: var(--chalk);
+    font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", system-ui, sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .05em; }
+  #status { font-size: 13px; color: var(--dim); display: flex; gap: 12px; }
+  #status .on { color: var(--point); }
+  header button { margin-left: auto; background: none; color: var(--dim); border: 1px solid var(--line);
+    border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  header button:hover { color: var(--chalk); border-color: var(--dim); }
+  main { display: grid; grid-template-columns: 300px 1fr 280px; min-height: 0; }
+  section { min-height: 0; overflow: auto; padding: 14px 16px; }
+  section + section { border-left: 1px solid var(--line); }
+  h2 { font-size: 12px; color: var(--dim); font-weight: 500; letter-spacing: .1em; margin: 0 0 8px; }
+  #summary { font-size: 15px; line-height: 1.7; margin: 0 0 18px; min-height: 2em; }
+  #lines { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; }
+  .line { padding: 6px 8px; border-radius: 6px; border-left: 3px solid var(--line); }
+  .line.user { border-left-color: var(--premise); }
+  .line.ai { border-left-color: var(--idea); }
+  .line .who { font-size: 11px; color: var(--dim); display: block; }
+  #map { padding: 0; position: relative; background: radial-gradient(ellipse at center, var(--board-2), var(--board)); }
+  #map svg { width: 100%; height: 100%; display: block; }
+  #empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 14px; pointer-events: none; }
+  .node rect { fill: rgba(0,0,0,.18); stroke-width: 1.6; }
+  .node.ai rect { stroke-dasharray: 5 3; }
+  .node text { font-size: 14px; fill: var(--chalk); }
+  .node .kind { font-size: 10px; fill: var(--dim); }
+  .node { cursor: pointer; }
+  .node.pointed rect { fill: rgba(255,216,77,.18); stroke: var(--point) !important; stroke-width: 2.5; }
+  .node.pinned rect { stroke-width: 3; }
+  .edge line { stroke: var(--dim); stroke-opacity: .5; stroke-width: 1.2; }
+  .edge text { font-size: 10px; fill: var(--dim); }
+  #legend { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 10px; }
+  #legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  #resources { display: flex; flex-direction: column; gap: 8px; }
+  .res { display: block; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--chalk);
+    text-decoration: none; font-size: 13px; line-height: 1.45; }
+  .res small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; word-break: break-all; }
+  .res:hover, .line:hover { border-color: var(--point); background: rgba(255,216,77,.06); }
+  .pointed-res { border-color: var(--point); }
+  #pointing { font-size: 12px; color: var(--point); min-height: 1.4em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>アシスタントの黒板</h1>
+  <div id="status"></div>
+  <div id="pointing"></div>
+  <button id="clear" title="地図と発言録を白紙に戻す">白紙に戻す</button>
+</header>
+<main>
+  <section>
+    <h2>要約</h2>
+    <p id="summary"></p>
+    <h2>発言</h2>
+    <div id="lines"></div>
+  </section>
+  <section id="map">
+    <svg id="svg"></svg>
+    <div id="empty">話しはじめると、ここに論点が書かれていきます</div>
+    <div id="legend"></div>
+  </section>
+  <section>
+    <h2>資料</h2>
+    <div id="resources"></div>
+  </section>
+</main>
+<script>
+const KINDS = {topic:"話題", idea:"アイデア", premise:"前提", uncertain:"不確か", disagree:"食い違い", fact:"事実", todo:"やること"};
+const color = k => getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim() || "#eee";
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+let state = null, pos = {}, raf = null;
+
+$("legend").innerHTML = Object.entries(KINDS).map(([k, v]) => `<span><i style="background:${color(k)}"></i>${v}</span>`).join("")
+  + `<span>点線＝AIが出した項目</span><span>クリックでピン留め</span>`;
+
+function post(path, body) {
+  return fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {});
+}
+// 指したものを知らせる（同じものは送り直さない）
+let lastPoint = "";
+function point(type, label) {
+  const key = type + ":" + label;
+  if (key === lastPoint) return;
+  lastPoint = key;
+  post("/point", {type, label});
+}
+$("clear").onclick = () => post("/clear", {});
+
+const host = u => { try { return new URL(u).hostname; } catch { return ""; } };
+const safeUrl = u => /^https?:\/\//.test(u) ? u : "#";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function renderSide(s) {
+  $("summary").textContent = s.summary || "（まだありません）";
+  const st = [];
+  st.push(`<span class="${s.status ? "on" : ""}">${esc(s.status || "待機中")}</span>`);
+  if (s.scribing) st.push(`<span class="on">書記が整理中…</span>`);
+  $("status").innerHTML = st.join("");
+  const f = s.focus && (Date.now() / 1000 - s.focus.at < 20) ? s.focus : null;
+  $("pointing").textContent = f ? `指している: ${f.label}` : "";
+  const lines = $("lines");
+  const atBottom = lines.parentElement.scrollHeight - lines.parentElement.scrollTop - lines.parentElement.clientHeight < 40;
+  lines.innerHTML = s.lines.map(l => `<div class="line ${l.who === "user" ? "user" : "ai"}" data-label="${esc(l.text)}">`
+    + `<span class="who">${l.who === "user" ? "あなた" : "アシスタント"}</span>${esc(l.text)}</div>`).join("");
+  lines.querySelectorAll(".line").forEach(el => el.onmouseenter = () => point("発言", el.dataset.label));
+  if (atBottom) lines.parentElement.scrollTop = lines.parentElement.scrollHeight;
+  $("resources").innerHTML = s.resources.slice().reverse().map(r =>
+    `<a class="res ${f && f.label === r.title ? "pointed-res" : ""}" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer" data-label="${esc(r.title)}">`
+    + `${esc(r.title)}<small>${esc(r.via)} · ${esc(host(r.url))}</small></a>`).join("") || `<div style="color:var(--dim);font-size:13px">調べたページがここに並びます</div>`;
+  $("resources").querySelectorAll(".res").forEach(el => el.onmouseenter = () => point("資料", el.dataset.label));
+}
+
+// ---- 地図: 小さなばねモデルで並べる ----
+function textWidth(t) { return Math.max(60, [...t].length * 14 + 24); }
+
+function layout() {
+  const svg = $("svg"), W = svg.clientWidth, H = svg.clientHeight;
+  const nodes = state.nodes, edges = state.edges;
+  nodes.forEach((n, i) => {
+    if (!pos[n.id]) {
+      // 新しい項目は、つながっている項目の近くか、中心のまわりに置く
+      const e = edges.find(e => (e.a === n.id && pos[e.b]) || (e.b === n.id && pos[e.a]));
+      const near = e ? pos[e.a === n.id ? e.b : e.a] : {x: W / 2, y: H / 2};
+      const a = Math.random() * Math.PI * 2;
+      pos[n.id] = {x: near.x + Math.cos(a) * 90, y: near.y + Math.sin(a) * 70, vx: 0, vy: 0};
+    }
+  });
+  let steps = 0;
+  cancelAnimationFrame(raf);
+  const tick = () => {
+    for (let k = 0; k < 3; k++) {
+      for (const a of nodes) for (const b of nodes) {
+        if (a === b) continue;
+        const p = pos[a.id], q = pos[b.id];
+        let dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy + 0.01;
+        const minD = (textWidth(a.label) + textWidth(b.label)) / 2 + 20;
+        const f = 9000 / d2 + (Math.abs(dx) < minD && Math.abs(dy) < 44 ? 0.6 : 0);
+        const d = Math.sqrt(d2);
+        p.vx += dx / d * f; p.vy += dy / d * f;
+      }
+      for (const e of edges) {
+        const p = pos[e.a], q = pos[e.b];
+        if (!p || !q) continue;
+        const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, f = (d - 170) * 0.012;
+        p.vx += dx / d * f; p.vy += dy / d * f; q.vx -= dx / d * f; q.vy -= dy / d * f;
+      }
+      // 箱どうしが重ならないように、重なった分だけ押し離す
+      for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i], b = nodes[j], p = pos[a.id], q = pos[b.id];
+        const ox = (textWidth(a.label) + textWidth(b.label)) / 2 + 16 - Math.abs(p.x - q.x);
+        const oy = 40 + 26 - Math.abs(p.y - q.y);
+        if (ox > 0 && oy > 0) {
+          if (ox < oy * 2) { const s = (p.x < q.x ? -1 : 1) * ox / 2; p.x += s; q.x -= s; }
+          else { const s = (p.y < q.y ? -1 : 1) * oy / 2; p.y += s; q.y -= s; }
+        }
+      }
+      for (const n of nodes) {
+        const p = pos[n.id];
+        p.vx += (W / 2 - p.x) * 0.0025; p.vy += (H / 2 - p.y) * 0.004;
+        p.vx *= 0.6; p.vy *= 0.6;
+        p.x = Math.min(W - 70, Math.max(70, p.x + p.vx));
+        p.y = Math.min(H - 50, Math.max(30, p.y + p.vy));
+      }
+    }
+    draw();
+    if (++steps < 120) raf = requestAnimationFrame(tick);
+  };
+  tick();
+}
+
+function draw() {
+  const svg = $("svg");
+  const f = state.focus && (Date.now() / 1000 - state.focus.at < 20) ? state.focus : null;
+  svg.innerHTML = "";
+  for (const e of state.edges) {
+    const p = pos[e.a], q = pos[e.b];
+    if (!p || !q) continue;
+    const g = document.createElementNS(NS, "g"); g.setAttribute("class", "edge");
+    g.innerHTML = `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`
+      + (e.label ? `<text x="${(p.x + q.x) / 2}" y="${(p.y + q.y) / 2 - 4}" text-anchor="middle">${esc(e.label)}</text>` : "");
+    svg.appendChild(g);
+  }
+  for (const n of state.nodes) {
+    const p = pos[n.id], w = textWidth(n.label), h = 40;
+    const g = document.createElementNS(NS, "g");
+    g.setAttribute("class", `node ${n.by} ${n.pinned ? "pinned" : ""} ${f && f.label === n.label ? "pointed" : ""}`);
+    g.setAttribute("transform", `translate(${p.x - w / 2},${p.y - h / 2})`);
+    g.innerHTML = `<rect width="${w}" height="${h}" rx="8" stroke="${color(n.kind)}"/>`
+      + `<text x="${w / 2}" y="25" text-anchor="middle" fill="${color(n.kind)}">${esc(n.label)}</text>`
+      + `<text class="kind" x="6" y="-4">${KINDS[n.kind] || ""}${n.by === "ai" ? "・AI" : ""}${n.pinned ? "・📌" : ""}</text>`;
+    g.onmouseenter = () => point(KINDS[n.kind] || "項目", n.label);
+    g.onclick = () => post("/pin", {id: n.id});
+    svg.appendChild(g);
+  }
+  $("empty").style.display = state.nodes.length ? "none" : "grid";
+}
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onmessage = ev => {
+    const s = JSON.parse(ev.data);
+    const mapChanged = !state || JSON.stringify([s.nodes, s.edges]) !== JSON.stringify([state.nodes, state.edges]);
+    state = s;
+    renderSide(s);
+    if (mapChanged) layout(); else draw();
+  };
+  es.onerror = () => { $("status").innerHTML = "<span>アシスタントとつながっていません（起動を待っています）</span>"; };
+}
+window.addEventListener("resize", () => state && layout());
+setInterval(() => state && (renderSide(state), draw()), 5000);  // 「指している」の表示を古くなったら消す
+connect();
+</script>
+</body>
+</html>

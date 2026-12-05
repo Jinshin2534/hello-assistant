@@ -31,13 +31,28 @@ def log(s):
 
 class Assistant:
     def __init__(self, text_mode=False):
+        from .board import Board
         from .brain import Brain
+        from .scribe import Scribe
+        from .screen import serve
         from .voice import Player, Voice, chime
+
+        # 黒板: 会話の地図を画面に映し、書記が裏で書き直す
+        config.DATA.mkdir(parents=True, exist_ok=True)
+        self.board = Board(config.DATA / "board.json")
+        self.scribe = Scribe(self.board, log=lambda s: log(f"{DIM}{s}{RESET}"))
+        try:
+            serve(self.board, config.SCREEN_PORT)
+            self.screen_url = f"http://127.0.0.1:{config.SCREEN_PORT}/"
+            log(f"{DIM}黒板: {self.screen_url}{RESET}")
+        except OSError as e:
+            self.screen_url = None
+            log(f"{DIM}(黒板の画面を開けなかった: {e}){RESET}")
 
         log(f"{DIM}声を読み込み中…{RESET}")
         self.player = Player(Voice(), on_line=lambda t: log(f"{PINK}アシスタント ▸ {t}{RESET}"))
         self.chime = chime()
-        self.brain = Brain(config.DATA / "memory.md")
+        self.brain = Brain(config.DATA / "memory.md", board=self.board)
         self.events: queue.Queue = queue.Queue()
         self.text_mode = text_mode
         self.active_until = 0.0
@@ -78,7 +93,11 @@ class Assistant:
         self.task.start()
 
     def _respond(self, text, mode="chat"):
+        from .board import resources_from_tool
+
         gen = self.player.gen
+        self.board.say("user", text)
+        self.board.set(status="考え中")
         full, spoke, failed = "", False, False
         done = 0  # 読み上げに回した長さ（【メモ】などより前の部分の）
         if mode == "research":
@@ -89,7 +108,14 @@ class Assistant:
             spoke = True
         for kind, val in self.brain.ask(text, mode):
             if self.player.gen != gen:
+                if full.strip():  # 途中で止められても、言いかけたことは発言録に残す
+                    self.board.say("ai", clean_for_speech(speakable(full)).strip() + "（中断）")
+                self.board.set(status="")
+                self.scribe.nudge()
                 return  # 止められた
+            if kind == "used":
+                self.board.add_resources(resources_from_tool(*val))
+                continue
             if kind == "tool":
                 log(f"{DIM}  ({val}){RESET}")
                 if not spoke:
@@ -113,6 +139,11 @@ class Assistant:
         rest = clean_for_speech(speakable(full)[done:])
         if rest and self.player.gen == gen:
             self.player.say(rest)
+        said = clean_for_speech(speakable(full)).strip()
+        if said:
+            self.board.say("ai", said)
+        self.board.set(status="")
+        self.scribe.nudge()
         report = extract_report(full)
         if report:
             config.RESEARCH_DIR.mkdir(parents=True, exist_ok=True)
@@ -210,9 +241,13 @@ class Assistant:
 def main():
     ap = argparse.ArgumentParser(description="ハローアシスタント: 声で話す自分専用 AI")
     ap.add_argument("--text", action="store_true", help="マイクの代わりに文字で話しかける（試し用）")
+    ap.add_argument("--screen", action="store_true", help="黒板（会話の地図）をブラウザで開く")
     ap.add_argument("--ready-chime", action="store_true", help="聞き始めたら「ポン」と鳴らす（自動起動用）")
     a = ap.parse_args()
     m = Assistant(text_mode=a.text)
+    if a.screen and m.screen_url:
+        import subprocess
+        subprocess.run(["open", m.screen_url])
     try:
         if a.text:
             m.run_text()
