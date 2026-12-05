@@ -5,73 +5,106 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>アシスタントの黒板</title>
 <style>
+  /* 板書にならって色は少なく: 文字はユーザーと AI の2色、赤は「決まったこと」だけ。種類は色ではなく形と札で見分ける */
   :root {
-    --board: #1f3a2e; --board-2: #24453a; --chalk: #eef0e6; --dim: #a9b8ad; --line: #3d5e50;
-    --topic: #eef0e6; --idea: #ffe27a; --premise: #9fd3ff; --uncertain: #ffb38a; --disagree: #ff8fa3;
-    --fact: #b9f2a1; --todo: #d7b6ff; --point: #ffd84d;
+    --board: #1e3a2f; --board-2: #234538; --chalk: #eef0e6; --dim: #9fb2a5; --line: #3a5c4e;
+    --user: #9fd3ff; --ai: #ffe58a; --doc: #d9ddd5; --red: #ff7b72; --glow: #ffffff;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #142821; color: var(--chalk);
+  html, body { margin: 0; height: 100%; background: #13261f; color: var(--chalk);
     font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", system-ui, sans-serif; }
-  body { display: grid; grid-template-rows: auto 1fr; }
-  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .05em; }
-  #status { font-size: 13px; color: var(--dim); display: flex; gap: 12px; }
-  #status .on { color: var(--point); }
+  body { display: grid; grid-template-rows: auto auto 1fr; }
+  header { display: flex; align-items: center; gap: 14px; padding: 8px 18px; font-size: 12px; color: var(--dim);
+    border-bottom: 1px solid var(--line); }
+  header b { color: var(--chalk); font-size: 13px; font-weight: 600; letter-spacing: .05em; }
+  .on { color: var(--ai); }
+  #pointing { color: var(--glow); }
   header button { margin-left: auto; background: none; color: var(--dim); border: 1px solid var(--line);
-    border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+    border-radius: 6px; padding: 3px 10px; font: inherit; cursor: pointer; }
   header button:hover { color: var(--chalk); border-color: var(--dim); }
-  main { display: grid; grid-template-columns: 300px 1fr 280px; min-height: 0; }
-  section { min-height: 0; overflow: auto; padding: 14px 16px; }
-  section + section { border-left: 1px solid var(--line); }
-  h2 { font-size: 12px; color: var(--dim); font-weight: 500; letter-spacing: .1em; margin: 0 0 8px; }
-  #summary { font-size: 15px; line-height: 1.7; margin: 0 0 18px; min-height: 2em; }
-  #lines { display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; }
-  .line { padding: 6px 8px; border-radius: 6px; border-left: 3px solid var(--line); }
-  .line.user { border-left-color: var(--premise); }
-  .line.ai { border-left-color: var(--idea); }
-  .line .who { font-size: 11px; color: var(--dim); display: block; }
-  #map { padding: 0; position: relative; background: radial-gradient(ellipse at center, var(--board-2), var(--board)); }
-  #map svg { width: 100%; height: 100%; display: block; }
+  #goalbar { padding: 12px 22px; background: var(--board-2); border-bottom: 1px solid var(--line);
+    display: flex; gap: 14px; align-items: baseline; }
+  #goalbar .tag { font-size: 12px; color: var(--dim); border: 1px solid var(--dim); border-radius: 4px; padding: 1px 6px; flex: none; }
+  #goal { font-size: 21px; font-weight: 600; letter-spacing: .02em; }
+  main { display: grid; grid-template-columns: 330px 1fr 260px; min-height: 0; }
+  main > section { min-height: 0; overflow: auto; padding: 14px 16px; }
+  main > section + section { border-left: 1px solid var(--line); }
+  h2 { font-size: 11px; color: var(--dim); font-weight: 500; letter-spacing: .12em; margin: 0 0 8px; }
+  /* 左: コーネル式（発言の横に、その発言から書かれた項目の札） */
+  #left { display: grid; grid-template-rows: 1fr auto; padding: 0; }
+  #lines { overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; }
+  .line { padding: 6px 8px; border-radius: 6px; border-left: 3px solid var(--line); transition: background .2s; }
+  .line.user { border-left-color: var(--user); }
+  .line.ai { border-left-color: var(--ai); }
+  .line .who { font-size: 11px; color: var(--dim); }
+  .line .no { font-size: 10px; color: var(--dim); margin-right: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .chip { font-size: 10.5px; padding: 0 6px; border-radius: 9px; border: 1px solid var(--line); color: var(--dim); }
+  .line.lit, .line:hover { background: rgba(255,255,255,.07); }
+  #wrap { border-top: 1px solid var(--line); padding: 12px 16px; background: rgba(0,0,0,.12); }
+  #wrap dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 14px; line-height: 1.55; }
+  #wrap dt { color: var(--dim); font-size: 11px; padding-top: 3px; }
+  #wrap dd { margin: 0; }
+  /* 中央: 黒板（問いを根に、左から右へ流れる木）と議事録の帯 */
+  #center { padding: 0; display: grid; grid-template-rows: 1fr auto; background: radial-gradient(ellipse at 40% 40%, var(--board-2), var(--board)); }
+  #mapbox { position: relative; min-height: 0; }
+  #svg { width: 100%; height: 100%; display: block; }
   #empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font-size: 14px; pointer-events: none; }
-  .node rect { fill: rgba(0,0,0,.18); stroke-width: 1.6; }
-  .node.ai rect { stroke-dasharray: 5 3; }
-  .node text { font-size: 14px; fill: var(--chalk); }
-  .node .kind { font-size: 10px; fill: var(--dim); }
   .node { cursor: pointer; }
-  .node.pointed rect { fill: rgba(255,216,77,.18); stroke: var(--point) !important; stroke-width: 2.5; }
-  .node.pinned rect { stroke-width: 3; }
-  .edge line { stroke: var(--dim); stroke-opacity: .5; stroke-width: 1.2; }
-  .edge text { font-size: 10px; fill: var(--dim); }
-  #legend { position: absolute; left: 12px; bottom: 10px; font-size: 11px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 10px; }
+  .node rect { fill: rgba(0,0,0,.22); stroke-width: 1.6; }
+  .node.question rect { stroke-width: 2.6; }
+  .node.view rect { stroke-dasharray: 2 3; }
+  .node.risk rect { stroke-dasharray: 7 4; }
+  .node.premise rect { fill: rgba(255,255,255,.04); }
+  .node text.label { font-size: 14px; }
+  .node text.tag { font-size: 10px; fill: var(--dim); }
+  .node.settled { opacity: .55; }
+  .node.parked { opacity: .4; }
+  .node.lit rect, .node:hover rect { fill: rgba(255,255,255,.12); stroke-width: 3; }
+  .node.pointed rect { stroke: var(--glow) !important; stroke-width: 3; }
+  .node.new rect { animation: chalk 2.4s ease-out 1; }
+  @keyframes chalk { 0% { fill: rgba(255,255,255,.35); } 100% { fill: rgba(0,0,0,.22); } }
+  .tree { fill: none; stroke: var(--dim); stroke-opacity: .45; stroke-width: 1.3; }
+  .cross { stroke: var(--dim); stroke-opacity: .6; stroke-dasharray: 4 4; fill: none; }
+  .crosslabel { font-size: 10px; fill: var(--dim); }
+  #minutes { display: grid; grid-template-columns: 1.1fr 1.3fr 1fr; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); background: rgba(0,0,0,.16); }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-height: 64px; font-size: 13px; line-height: 1.5; }
+  .box.decided { border: 2px solid var(--red); }
+  .box h3 { margin: 0 0 4px; font-size: 11px; font-weight: 500; color: var(--dim); letter-spacing: .1em; }
+  .box.decided h3 { color: var(--red); }
+  .box ul { margin: 0; padding-left: 16px; }
+  .box small { color: var(--dim); }
+  .none { color: var(--dim); font-size: 12px; }
+  #legend { position: absolute; left: 12px; bottom: 8px; font-size: 11px; color: var(--dim); display: flex; flex-wrap: wrap; gap: 12px; pointer-events: none; }
   #legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  /* 右: 資料 */
   #resources { display: flex; flex-direction: column; gap: 8px; }
   .res { display: block; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--chalk);
     text-decoration: none; font-size: 13px; line-height: 1.45; }
   .res small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; word-break: break-all; }
-  .res:hover, .line:hover { border-color: var(--point); background: rgba(255,216,77,.06); }
-  .pointed-res { border-color: var(--point); }
-  #pointing { font-size: 12px; color: var(--point); min-height: 1.4em; }
+  .res:hover, .res.pointed { border-color: var(--glow); background: rgba(255,255,255,.06); }
 </style>
 </head>
 <body>
 <header>
-  <h1>アシスタントの黒板</h1>
-  <div id="status"></div>
-  <div id="pointing"></div>
-  <button id="clear" title="地図と発言録を白紙に戻す">白紙に戻す</button>
+  <b>アシスタントの黒板</b>
+  <span id="status"></span>
+  <span id="pointing"></span>
+  <button id="clear" title="黒板・議事録・発言を白紙に戻す">白紙に戻す</button>
 </header>
+<div id="goalbar"><span class="tag">いまの問い</span><span id="goal"></span></div>
 <main>
-  <section>
-    <h2>要約</h2>
-    <p id="summary"></p>
-    <h2>発言</h2>
+  <section id="left">
     <div id="lines"></div>
+    <div id="wrap"><h2>まとめ</h2><dl id="wrapdl"></dl></div>
   </section>
-  <section id="map">
-    <svg id="svg"></svg>
-    <div id="empty">話しはじめると、ここに論点が書かれていきます</div>
-    <div id="legend"></div>
+  <section id="center">
+    <div id="mapbox">
+      <svg id="svg"></svg>
+      <div id="empty">話しはじめると、ここに論点が書かれていきます</div>
+      <div id="legend"></div>
+    </div>
+    <div id="minutes"></div>
   </section>
   <section>
     <h2>資料</h2>
@@ -79,150 +112,162 @@
   </section>
 </main>
 <script>
-const KINDS = {topic:"話題", idea:"アイデア", premise:"前提", uncertain:"不確か", disagree:"食い違い", fact:"事実", todo:"やること"};
-const color = k => getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim() || "#eee";
+const KINDS = {question:"問い", idea:"案", fact:"事実", view:"解釈", premise:"前提", pro:"賛成", con:"反対", risk:"不確か"};
+const BYNAME = {user:"あなた", ai:"AI", doc:"資料"};
+const css = k => getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim();
 const $ = id => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
-let state = null, pos = {}, raf = null;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const host = u => { try { return new URL(u).hostname; } catch { return ""; } };
+const safeUrl = u => /^https?:\/\//.test(u) ? u : "#";
+const fresh = f => f && (Date.now() / 1000 - f.at < 20) ? f : null;
+let state = null, lit = null;  // lit: {nodes:Set, lines:Set} カーソルで照らしているもの
 
-$("legend").innerHTML = Object.entries(KINDS).map(([k, v]) => `<span><i style="background:${color(k)}"></i>${v}</span>`).join("")
-  + `<span>点線＝AIが出した項目</span><span>クリックでピン留め</span>`;
+$("legend").innerHTML = ["user", "ai", "doc"].map(b => `<span><i style="background:${css(b)}"></i>${BYNAME[b]}が出した</span>`).join("")
+  + `<span>太枠＝問い・点線＝解釈・破線＝不確か</span><span>クリックでピン留め</span>`;
 
 function post(path, body) {
   return fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {});
 }
-// 指したものを知らせる（同じものは送り直さない）
 let lastPoint = "";
-function point(type, label) {
+function point(type, label) {  // 指したものをアシスタントに知らせる（同じものは送り直さない）
   const key = type + ":" + label;
-  if (key === lastPoint) return;
-  lastPoint = key;
-  post("/point", {type, label});
+  if (key !== lastPoint) { lastPoint = key; post("/point", {type, label}); }
 }
-$("clear").onclick = () => post("/clear", {});
+$("clear").onclick = () => { if (confirmClear()) post("/clear", {}); };
+let armed = 0;
+function confirmClear() {  // ダイアログを出さず、2回押しで消す
+  if (Date.now() - armed < 3000) return true;
+  armed = Date.now(); $("clear").textContent = "もう一度押すと白紙に"; setTimeout(() => $("clear").textContent = "白紙に戻す", 3000);
+  return false;
+}
 
-const host = u => { try { return new URL(u).hostname; } catch { return ""; } };
-const safeUrl = u => /^https?:\/\//.test(u) ? u : "#";
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function light(nodes, lines) { lit = {nodes: new Set(nodes), lines: new Set(lines)}; paintLit(); }
+function unlight() { lit = null; paintLit(); }
+function paintLit() {
+  document.querySelectorAll("[data-n]").forEach(el => el.classList.toggle("lit", !!lit && lit.lines.has(+el.dataset.n)));
+  document.querySelectorAll(".node").forEach(el => el.classList.toggle("lit", !!lit && lit.nodes.has(el.dataset.id)));
+}
 
-function renderSide(s) {
-  $("summary").textContent = s.summary || "（まだありません）";
-  const st = [];
-  st.push(`<span class="${s.status ? "on" : ""}">${esc(s.status || "待機中")}</span>`);
-  if (s.scribing) st.push(`<span class="on">書記が整理中…</span>`);
-  $("status").innerHTML = st.join("");
-  const f = s.focus && (Date.now() / 1000 - s.focus.at < 20) ? s.focus : null;
+function renderTop(s) {
+  $("goal").textContent = s.goal || "（話しはじめると、ここに問いが書かれます）";
+  const st = [`<span class="${s.status ? "on" : ""}">${esc(s.status || "待機中")}</span>`];
+  if (s.scribing) st.push(`<span class="on">書記が書いています…</span>`);
+  $("status").innerHTML = st.join(" · ");
+  const f = fresh(s.focus);
   $("pointing").textContent = f ? `指している: ${f.label}` : "";
-  const lines = $("lines");
-  const atBottom = lines.parentElement.scrollHeight - lines.parentElement.scrollTop - lines.parentElement.clientHeight < 40;
-  lines.innerHTML = s.lines.map(l => `<div class="line ${l.who === "user" ? "user" : "ai"}" data-label="${esc(l.text)}">`
-    + `<span class="who">${l.who === "user" ? "あなた" : "アシスタント"}</span>${esc(l.text)}</div>`).join("");
-  lines.querySelectorAll(".line").forEach(el => el.onmouseenter = () => point("発言", el.dataset.label));
-  if (atBottom) lines.parentElement.scrollTop = lines.parentElement.scrollHeight;
+}
+
+function renderLeft(s) {
+  const box = $("lines"), atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  const byLine = {};
+  s.nodes.forEach(n => (n.lines || []).forEach(l => (byLine[l] = byLine[l] || []).push(n)));
+  box.innerHTML = s.lines.map(l => `<div class="line ${l.who === "user" ? "user" : "ai"}" data-n="${l.n}" data-label="${esc(l.text)}">`
+    + `<span class="no">${l.n}</span><span class="who">${l.who === "user" ? "あなた" : "アシスタント"}</span><br>${esc(l.text)}`
+    + (byLine[l.n] ? `<div class="chips">${byLine[l.n].map(n => `<span class="chip" style="border-color:${css(n.by)};color:${css(n.by)}">${esc(n.label)}</span>`).join("")}</div>` : "")
+    + `</div>`).join("") || `<div class="none">発言がここに並びます</div>`;
+  box.querySelectorAll(".line").forEach(el => {
+    el.onmouseenter = () => { point("発言", el.dataset.label); light((byLine[el.dataset.n] || []).map(n => n.id), [+el.dataset.n]); };
+    el.onmouseleave = unlight;
+  });
+  if (atBottom) box.scrollTop = box.scrollHeight;
+  $("wrapdl").innerHTML = [["答え", s.answer], ["理由", s.why], ["次の一手", s.next]]
+    .map(([k, v]) => `<dt>${k}</dt><dd>${v ? esc(v) : '<span class="none">まだ</span>'}</dd>`).join("");
+}
+
+function renderMinutes(s) {
+  const list = (xs, f) => xs.length ? `<ul>${xs.map(f).join("")}</ul>` : `<div class="none">まだない</div>`;
+  $("minutes").innerHTML =
+    `<div class="box decided"><h3>決まったこと</h3>${list(s.decisions, d => `<li>${esc(d.what)}</li>`)}</div>`
+    + `<div class="box"><h3>やること</h3>${list(s.todos, t => `<li>${esc(t.what)}${t.who || t.due ? ` <small>${esc([t.who, t.due].filter(Boolean).join("・"))}</small>` : ""}</li>`)}</div>`
+    + `<div class="box"><h3>保留</h3>${list(s.parked, p => `<li>${esc(p.what)}${p.why ? ` <small>${esc(p.why)}</small>` : ""}</li>`)}</div>`;
+}
+
+function renderRight(s) {
+  const f = fresh(s.focus);
   $("resources").innerHTML = s.resources.slice().reverse().map(r =>
-    `<a class="res ${f && f.label === r.title ? "pointed-res" : ""}" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer" data-label="${esc(r.title)}">`
-    + `${esc(r.title)}<small>${esc(r.via)} · ${esc(host(r.url))}</small></a>`).join("") || `<div style="color:var(--dim);font-size:13px">調べたページがここに並びます</div>`;
+    `<a class="res ${f && f.label === r.title ? "pointed" : ""}" href="${esc(safeUrl(r.url))}" target="_blank" rel="noopener noreferrer" data-label="${esc(r.title)}">`
+    + `${esc(r.title)}<small>${esc(r.via)} · ${esc(host(r.url))}</small></a>`).join("") || `<div class="none">調べたページがここに並びます</div>`;
   $("resources").querySelectorAll(".res").forEach(el => el.onmouseenter = () => point("資料", el.dataset.label));
 }
 
-// ---- 地図: 小さなばねモデルで並べる ----
-function textWidth(t) { return Math.max(60, [...t].length * 14 + 24); }
+// ---- 黒板: 問いを根にした木を、左から右へ並べる（並びは書記の順のまま。位置が毎回跳ばない） ----
+const COL = 250, ROW = 58, H = 38;
+const width = t => Math.min(220, Math.max(70, [...t].length * 14.5 + 28));
+const shown = n => (n.kind === "pro" ? "＋ " : n.kind === "con" ? "− " : n.kind === "question" ? "？ " : "") + n.label;
 
-function layout() {
-  const svg = $("svg"), W = svg.clientWidth, H = svg.clientHeight;
-  const nodes = state.nodes, edges = state.edges;
-  nodes.forEach((n, i) => {
-    if (!pos[n.id]) {
-      // 新しい項目は、つながっている項目の近くか、中心のまわりに置く
-      const e = edges.find(e => (e.a === n.id && pos[e.b]) || (e.b === n.id && pos[e.a]));
-      const near = e ? pos[e.a === n.id ? e.b : e.a] : {x: W / 2, y: H / 2};
-      const a = Math.random() * Math.PI * 2;
-      pos[n.id] = {x: near.x + Math.cos(a) * 90, y: near.y + Math.sin(a) * 70, vx: 0, vy: 0};
-    }
-  });
-  let steps = 0;
-  cancelAnimationFrame(raf);
-  const tick = () => {
-    for (let k = 0; k < 3; k++) {
-      for (const a of nodes) for (const b of nodes) {
-        if (a === b) continue;
-        const p = pos[a.id], q = pos[b.id];
-        let dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy + 0.01;
-        const minD = (textWidth(a.label) + textWidth(b.label)) / 2 + 20;
-        const f = 9000 / d2 + (Math.abs(dx) < minD && Math.abs(dy) < 44 ? 0.6 : 0);
-        const d = Math.sqrt(d2);
-        p.vx += dx / d * f; p.vy += dy / d * f;
-      }
-      for (const e of edges) {
-        const p = pos[e.a], q = pos[e.b];
-        if (!p || !q) continue;
-        const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, f = (d - 170) * 0.012;
-        p.vx += dx / d * f; p.vy += dy / d * f; q.vx -= dx / d * f; q.vy -= dy / d * f;
-      }
-      // 箱どうしが重ならないように、重なった分だけ押し離す
-      for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-        const a = nodes[i], b = nodes[j], p = pos[a.id], q = pos[b.id];
-        const ox = (textWidth(a.label) + textWidth(b.label)) / 2 + 16 - Math.abs(p.x - q.x);
-        const oy = 40 + 26 - Math.abs(p.y - q.y);
-        if (ox > 0 && oy > 0) {
-          if (ox < oy * 2) { const s = (p.x < q.x ? -1 : 1) * ox / 2; p.x += s; q.x -= s; }
-          else { const s = (p.y < q.y ? -1 : 1) * oy / 2; p.y += s; q.y -= s; }
-        }
-      }
-      for (const n of nodes) {
-        const p = pos[n.id];
-        p.vx += (W / 2 - p.x) * 0.0025; p.vy += (H / 2 - p.y) * 0.004;
-        p.vx *= 0.6; p.vy *= 0.6;
-        p.x = Math.min(W - 70, Math.max(70, p.x + p.vx));
-        p.y = Math.min(H - 50, Math.max(30, p.y + p.vy));
-      }
-    }
-    draw();
-    if (++steps < 120) raf = requestAnimationFrame(tick);
+function renderMap(s, animate) {
+  const svg = $("svg"), nodes = s.nodes;
+  $("empty").style.display = nodes.length ? "none" : "grid";
+  const kids = {}, roots = [];
+  nodes.forEach(n => n.parent ? (kids[n.parent] = kids[n.parent] || []).push(n) : roots.push(n));
+  roots.sort((a, b) => (a.kind === "question" ? 0 : 1) - (b.kind === "question" ? 0 : 1));
+  const pos = {};
+  let row = 0;
+  const place = (n, depth) => {
+    const cs = kids[n.id] || [];
+    if (!cs.length) { pos[n.id] = {x: depth * COL, y: row++ * ROW}; return; }
+    cs.forEach(c => place(c, depth + 1));
+    pos[n.id] = {x: depth * COL, y: (pos[cs[0].id].y + pos[cs[cs.length - 1].id].y) / 2};
   };
-  tick();
-}
-
-function draw() {
-  const svg = $("svg");
-  const f = state.focus && (Date.now() / 1000 - state.focus.at < 20) ? state.focus : null;
-  svg.innerHTML = "";
-  for (const e of state.edges) {
+  roots.forEach(r => { place(r, 0); row += 0.4; });
+  const xs = Object.values(pos);
+  const maxX = Math.max(0, ...xs.map(p => p.x)) + 230, maxY = Math.max(0, ...xs.map(p => p.y)) + H + 20;
+  svg.setAttribute("viewBox", `-20 -26 ${Math.max(maxX + 30, 500)} ${Math.max(maxY + 30, 300)}`);
+  const f = fresh(s.focus);
+  let out = "";
+  for (const n of nodes) {  // 親子の線
+    if (!n.parent || !pos[n.parent]) continue;
+    const p = pos[n.parent], q = pos[n.id], pw = width(shown(nodes.find(m => m.id === n.parent)));
+    const x1 = p.x + pw, y1 = p.y + H / 2, x2 = q.x, y2 = q.y + H / 2, mx = (x1 + x2) / 2;
+    out += `<path class="tree" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"/>`;
+  }
+  for (const e of s.edges) {  // 親子以外のつながり（対立・前提など）
     const p = pos[e.a], q = pos[e.b];
     if (!p || !q) continue;
-    const g = document.createElementNS(NS, "g"); g.setAttribute("class", "edge");
-    g.innerHTML = `<line x1="${p.x}" y1="${p.y}" x2="${q.x}" y2="${q.y}"/>`
-      + (e.label ? `<text x="${(p.x + q.x) / 2}" y="${(p.y + q.y) / 2 - 4}" text-anchor="middle">${esc(e.label)}</text>` : "");
-    svg.appendChild(g);
+    const a = {x: p.x + width(shown(nodes.find(m => m.id === e.a))) / 2, y: p.y + H / 2};
+    const b = {x: q.x + width(shown(nodes.find(m => m.id === e.b))) / 2, y: q.y + H / 2};
+    const bend = Math.abs(a.y - b.y) < 10 ? 40 : 0;
+    out += `<path class="cross" d="M${a.x},${a.y} Q${(a.x + b.x) / 2 + bend},${(a.y + b.y) / 2 - bend} ${b.x},${b.y}"/>`
+      + (e.label ? `<text class="crosslabel" x="${(a.x + b.x) / 2 + bend}" y="${(a.y + b.y) / 2 - bend / 2 - 4}" text-anchor="middle">${esc(e.label)}</text>` : "");
   }
-  for (const n of state.nodes) {
-    const p = pos[n.id], w = textWidth(n.label), h = 40;
-    const g = document.createElementNS(NS, "g");
-    g.setAttribute("class", `node ${n.by} ${n.pinned ? "pinned" : ""} ${f && f.label === n.label ? "pointed" : ""}`);
-    g.setAttribute("transform", `translate(${p.x - w / 2},${p.y - h / 2})`);
-    g.innerHTML = `<rect width="${w}" height="${h}" rx="8" stroke="${color(n.kind)}"/>`
-      + `<text x="${w / 2}" y="25" text-anchor="middle" fill="${color(n.kind)}">${esc(n.label)}</text>`
-      + `<text class="kind" x="6" y="-4">${KINDS[n.kind] || ""}${n.by === "ai" ? "・AI" : ""}${n.pinned ? "・📌" : ""}</text>`;
-    g.onmouseenter = () => point(KINDS[n.kind] || "項目", n.label);
-    g.onclick = () => post("/pin", {id: n.id});
-    svg.appendChild(g);
+  for (const n of nodes) {
+    const p = pos[n.id], w = width(shown(n)), c = css(n.by);
+    const cls = ["node", n.kind, n.status, animate && n.new ? "new" : "", f && f.label === n.label ? "pointed" : ""].join(" ");
+    const tag = `${KINDS[n.kind] || ""}・${BYNAME[n.by]}${n.status === "settled" ? "・済" : n.status === "parked" ? "・保留" : ""}${n.pinned ? "・📌" : ""}`;
+    out += `<g class="${cls}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})">`
+      + `<rect width="${w}" height="${H}" rx="${n.kind === "question" ? 19 : 7}" stroke="${c}"/>`
+      + `<text class="label" x="${w / 2}" y="24" text-anchor="middle" fill="${c}">${esc(shown(n))}</text>`
+      + `<text class="tag" x="4" y="-5">${esc(tag)}</text></g>`;
   }
-  $("empty").style.display = state.nodes.length ? "none" : "grid";
+  svg.innerHTML = out;
+  svg.querySelectorAll(".node").forEach(el => {
+    const n = nodes.find(m => m.id === el.dataset.id);
+    el.onmouseenter = () => { point(KINDS[n.kind] || "項目", n.label); light([n.id], n.lines || []); };
+    el.onmouseleave = unlight;
+    el.onclick = () => post("/pin", {id: n.id});
+  });
+  paintLit();
+}
+
+function render(s, mapToo, animate) {
+  renderTop(s); renderLeft(s); renderMinutes(s); renderRight(s);
+  if (mapToo) renderMap(s, animate);
 }
 
 function connect() {
   const es = new EventSource("/events");
   es.onmessage = ev => {
     const s = JSON.parse(ev.data);
-    const mapChanged = !state || JSON.stringify([s.nodes, s.edges]) !== JSON.stringify([state.nodes, state.edges]);
+    const treeChanged = !state || JSON.stringify([s.nodes, s.edges]) !== JSON.stringify([state.nodes, state.edges]);
+    const mapChanged = treeChanged || JSON.stringify(s.focus) !== JSON.stringify(state.focus);
     state = s;
-    renderSide(s);
-    if (mapChanged) layout(); else draw();
+    render(s, mapChanged, treeChanged);  // 書き足されたときだけ、新しい項目を光らせる
   };
-  es.onerror = () => { $("status").innerHTML = "<span>アシスタントとつながっていません（起動を待っています）</span>"; };
+  es.onerror = () => { $("status").textContent = "アシスタントとつながっていません（起動を待っています）"; };
 }
-window.addEventListener("resize", () => state && layout());
-setInterval(() => state && (renderSide(state), draw()), 5000);  // 「指している」の表示を古くなったら消す
+// 「指している」の表示を、古くなったら消す
+setInterval(() => state && (renderTop(state), renderMap(state)), 5000);
 connect();
 </script>
 </body>
